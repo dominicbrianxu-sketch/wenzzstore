@@ -2,6 +2,15 @@
 // Harga dihitung di server. Harga dari browser tidak pernah dipercaya.
 // SEMUA respons dari endpoint ini selalu JSON (tidak pernah HTML).
 
+// Biaya layanan ditambahkan ke harga dasar, kecuali paket bertanda noFee: true (X Premium: harga sudah final).
+// Harga dasar <= 100.000 -> 0,5% ; harga dasar di atas 100.000 -> 0,7%. Ubah angka di bawah bila perlu.
+const FEE_LOW_PERMILLE = 5;   // 0,5%
+const FEE_HIGH_PERMILLE = 7;  // 0,7%
+const FEE_THRESHOLD = 100000;
+const finalPrice = p => (p.noFee ? p.price : Math.round(p.price * (1000 + (p.price > FEE_THRESHOLD ? FEE_HIGH_PERMILLE : FEE_LOW_PERMILLE)) / 1000));
+const MAX_DAYS = 30;     // batas lama sewa paket harian
+const MAX_QTY = 10;      // batas jumlah untuk paket biasa
+
 const CATALOG = {
   'Telegram Premium': {
     Private: [
@@ -11,35 +20,61 @@ const CATALOG = {
     ]
   },
   'Netflix Premium': {
-    Private: [{ label: 'Netflix Standard 1 bulan — Private', duration: '1 bulan', price: 120000 }],
+    Private: [
+      { label: 'Netflix Standard 1 bulan — Private', duration: '1 bulan', price: 120000 },
+      { label: 'Netflix Standard 2 bulan — Private', duration: '2 bulan', price: 240000 },
+      { label: 'Netflix Standard 6 bulan — Private', duration: '6 bulan', price: 720000 }
+    ],
     Sharing: [{ label: 'Netflix 1 bulan — Sharing', duration: '1 bulan', price: 35000 }]
   },
   'Spotify Premium': {
     Private: [{ label: 'Spotify Premium Standard 1 bulan', duration: '1 bulan', price: 60000 }]
   },
   'ChatGPT Premium': {
-    Private: [{ label: 'ChatGPT Plus 1 bulan', duration: '1 bulan', price: 349000 }]
+    Private: [
+      { label: 'ChatGPT Plus 1 bulan', duration: '1 bulan', price: 349000 },
+      { label: 'ChatGPT Plus 2 bulan', duration: '2 bulan', price: 700000 },
+      { label: 'ChatGPT Plus 3 bulan', duration: '3 bulan', price: 1000000 }
+    ]
   },
   'X Premium': {
-    Private: [{ label: 'X Premium Basic 1 bulan', duration: '1 bulan', price: 95000 }]
+    Private: [
+      { label: 'X Premium 1 bulan', duration: '1 bulan', price: 80475, noFee: true },
+      { label: 'X Premium 2 bulan', duration: '2 bulan', price: 151050, noFee: true },
+      { label: 'X Premium 3 bulan', duration: '3 bulan', price: 201400, noFee: true }
+    ]
   },
   'VIU Premium': {
     Private: [{ label: 'VIU Premium 1 bulan — Private', duration: '1 bulan', price: 35000 }],
     Sharing: [{ label: 'VIU Premium 1 bulan — Sharing', duration: '1 bulan', price: 18000 }]
   },
   'YouTube Premium': {
-    Private: [{ label: 'YouTube Premium 1 bulan', duration: '1 bulan', price: 89000 }]
+    Private: [
+      { label: 'YouTube Premium Harian', duration: 'harian', price: 5000, perDay: true },
+      { label: 'YouTube Premium 1 bulan', duration: '1 bulan', price: 100000 },
+      { label: 'YouTube Premium 3 bulan', duration: '3 bulan', price: 300000 },
+      { label: 'YouTube Premium 6 bulan', duration: '6 bulan', price: 600000 }
+    ]
   },
   'iQIYI Premium': {
     Private: [{ label: 'iQIYI Standard VIP 1 bulan — Private', duration: '1 bulan', price: 50000 }],
     Sharing: [{ label: 'iQIYI Standard VIP 1 bulan — Sharing', duration: '1 bulan', price: 20000 }]
   },
   'Canva Pro': {
-    Private: [{ label: 'Canva Pro 1 bulan — Private', duration: '1 bulan', price: 95000 }],
+    Private: [
+      { label: 'Canva Pro 1 bulan — Private', duration: '1 bulan', price: 95000 },
+      { label: 'Canva Pro 3 bulan — Private', duration: '3 bulan', price: 285000 },
+      { label: 'Canva Pro 6 bulan — Private', duration: '6 bulan', price: 570000 }
+    ],
     Sharing: [{ label: 'Canva Pro 1 bulan — Sharing', duration: '1 bulan', price: 25000 }]
   },
   'Disney+ Premium': {
-    Private: [{ label: 'Disney+ Premium 1 bulan — Private', duration: '1 bulan', price: 119000 }],
+    Private: [
+      { label: 'Disney+ Premium Harian — Private', duration: 'harian', price: 10000, perDay: true },
+      { label: 'Disney+ Premium 1 bulan — Private', duration: '1 bulan', price: 119000 },
+      { label: 'Disney+ Premium 2 bulan — Private', duration: '2 bulan', price: 238000 },
+      { label: 'Disney+ Premium 6 bulan — Private', duration: '6 bulan', price: 714000 }
+    ],
     Sharing: [{ label: 'Disney+ Premium 1 bulan — Sharing', duration: '1 bulan', price: 35000 }]
   }
 };
@@ -122,21 +157,29 @@ export async function onRequestPost({ request, env }) {
     const accessType = String(input.accessType || '').trim();
     const qty = Number(input.qty);
     const name = String(input.name || '').trim();
+    const contactType = String(input.contactType || 'whatsapp').trim().toLowerCase();
     const phone = String(input.phone || '').replace(/[^0-9]/g, '');
+    const telegram = String(input.telegram || '').trim().replace(/^@+/, '').replace(/^(https?:\/\/)?t\.me\//i, '');
     const email = String(input.email || '').trim().toLowerCase();
 
     const selected = CATALOG[product]?.[accessType]?.find(p => p.label === packageLabel && p.duration === duration);
     if (!selected) return json({ error: 'Paket tidak tersedia. Muat ulang halaman lalu pilih paket kembali.' }, 400);
-    if (input.packagePrice !== undefined && Number(input.packagePrice) !== selected.price) {
+    const unitPrice = finalPrice(selected);
+    if (input.packagePrice !== undefined && Number(input.packagePrice) !== unitPrice) {
       return json({ error: 'Harga paket berubah. Muat ulang halaman lalu pilih paket kembali.' }, 409);
     }
     if (!ACCESS_TYPES.includes(accessType)) return json({ error: 'Pilih jenis akses terlebih dahulu.' }, 400);
-    if (!Number.isInteger(qty) || qty < 1 || qty > 10) return json({ error: 'Jumlah pesanan harus 1 sampai 10.' }, 400);
+    const maxQty = selected.perDay ? MAX_DAYS : MAX_QTY;
+    if (!Number.isInteger(qty) || qty < 1 || qty > maxQty) {
+      return json({ error: selected.perDay ? `Lama sewa harus 1 sampai ${MAX_DAYS} hari.` : `Jumlah pesanan harus 1 sampai ${MAX_QTY}.` }, 400);
+    }
     if (!name || name.length > 100) return json({ error: 'Nama lengkap wajib diisi (maks. 100 karakter).' }, 400);
-    if (phone.length < 8 || phone.length > 15) return json({ error: 'Nomor WhatsApp tidak valid.' }, 400);
+    if (!['whatsapp', 'telegram'].includes(contactType)) return json({ error: 'Pilih kontak WhatsApp atau Telegram.' }, 400);
+    if (contactType === 'whatsapp' && (phone.length < 8 || phone.length > 15)) return json({ error: 'Nomor WhatsApp tidak valid.' }, 400);
+    if (contactType === 'telegram' && !/^[A-Za-z][A-Za-z0-9_]{4,31}$/.test(telegram)) return json({ error: 'Username Telegram tidak valid (5-32 karakter: huruf, angka, garis bawah).' }, 400);
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 150) return json({ error: 'Alamat email tidak valid.' }, 400);
 
-    const total = selected.price * qty;
+    const total = unitPrice * qty;
     if (!Number.isSafeInteger(total) || total < 1000 || total > 100000000) return json({ error: 'Total pembayaran di luar batas.' }, 400);
 
     if (await rateLimited(env, request)) return json({ error: 'Terlalu banyak percobaan. Tunggu beberapa menit lalu coba lagi.' }, 429);
@@ -145,18 +188,22 @@ export async function onRequestPost({ request, env }) {
     const origin = new URL(request.url).origin;
     order = {
       orderId, product, packageLabel, duration, accessTypeRequested: accessType, qty,
-      unitPrice: selected.price, total, name, phone, email,
+      unitPrice, basePrice: selected.price, perDay: !!selected.perDay,
+      total, name, contactType,
+      phone: contactType === 'whatsapp' ? phone : '',
+      telegram: contactType === 'telegram' ? telegram : '',
+      email,
       status: 'CREATING_PAYMENT', paymentProvider: 'iPaymu', createdAt: new Date().toISOString()
     };
     // Simpan dulu agar callback yang datang cepat tetap menemukan pesanan.
     await saveOrder(env, order);
 
     const body = {
-      product: [`WENZZSTORE - ${product} - ${packageLabel}`],
+      product: [`WENZZSTORE - ${product} - ${packageLabel}${selected.perDay ? ` (${qty} hari)` : ''}`],
       qty: [String(qty)],
-      price: [String(selected.price)],
+      price: [String(unitPrice)],
       description: [`Pesanan ${orderId}`],
-      buyerName: name, buyerPhone: phone, buyerEmail: email,
+      buyerName: name, ...(phone && contactType === 'whatsapp' ? { buyerPhone: phone } : {}), buyerEmail: email,
       returnUrl: `${origin}/payment-status.html?ref=${encodeURIComponent(orderId)}`,
       notifyUrl: `${origin}/api/ipaymu/callback`,
       cancelUrl: `${origin}/payment-status.html?ref=${encodeURIComponent(orderId)}&cancel=1`,
