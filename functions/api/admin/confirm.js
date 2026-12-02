@@ -39,7 +39,7 @@ export async function onRequestPost({ request, env }) {
       product: [`WENZZSTORE - ${order.product} - ${order.packageLabel || ''}`.trim()],
       qty: [String(order.qty)], price: [String(order.unitPrice)],
       description: [`Pesanan ${ref}`],
-      buyerName: order.name, buyerPhone: order.phone, buyerEmail: order.email,
+      buyerName: order.name, ...(order.phone ? { buyerPhone: order.phone } : {}), buyerEmail: order.email,
       returnUrl: `${origin}/payment-status.html?ref=${encodeURIComponent(ref)}`,
       notifyUrl: `${origin}/api/ipaymu/callback`,
       cancelUrl: `${origin}/payment-status.html?ref=${encodeURIComponent(ref)}&cancel=1`,
