@@ -32,7 +32,7 @@ const CATALOG = {
   },
   'ChatGPT Premium': {
     Private: [
-      { label: 'ChatGPT Plus 1 bulan', duration: '1 bulan', price: 349000 },
+      { label: 'ChatGPT Plus 1 bulan', duration: '1 bulan', price: 375000 },
       { label: 'ChatGPT Plus 2 bulan', duration: '2 bulan', price: 700000 },
       { label: 'ChatGPT Plus 3 bulan', duration: '3 bulan', price: 1000000 }
     ]
@@ -52,7 +52,7 @@ const CATALOG = {
     Private: [
       { label: 'YouTube Premium Harian', duration: 'harian', price: 5000, perDay: true },
       { label: 'YouTube Premium 1 bulan', duration: '1 bulan', price: 100000 },
-      { label: 'YouTube Premium 3 bulan', duration: '3 bulan', price: 300000 },
+      { label: 'YouTube Premium 3 bulan', duration: '3 bulan', price: 375032 },
       { label: 'YouTube Premium 6 bulan', duration: '6 bulan', price: 600000 }
     ]
   },
