@@ -22,4 +22,4 @@ const b=el.querySelector('.retry');if(b)b.onclick=async()=>{const r=el.querySele
 box.appendChild(el)}}
 async function load(reset){if(!token()){msg.textContent='Masukkan token admin.';return}msg.className='muted';msg.textContent='Memuat...';try{if(reset){cursor=null;all=[]}const d=await api('/api/admin/orders'+(cursor?'?cursor='+encodeURIComponent(cursor):''));all=all.concat(d.orders);cursor=d.cursor;$('more').hidden=!d.hasMore;render();msg.textContent=`Dimuat ${all.length} pesanan.`}catch(e){msg.className='error';msg.textContent=e.message}}
 $('login').onclick=()=>load(true);$('more').onclick=()=>load(false);$('filter').onchange=render;
-</script></body></html>
+</script><script src="site.js"></script></body></html>

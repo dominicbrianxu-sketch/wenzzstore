@@ -20,4 +20,4 @@ if(params.get('cancel')){set('Pembayaran dibatalkan','Pesanan belum dibayar. Kam
 else if(!ref){set('Referensi tidak ditemukan','Silakan hubungi admin jika kamu sudah melakukan pembayaran.')}
 else{document.getElementById('ref').textContent='Referensi: '+ref;check()}
 if(ref)document.getElementById('actions').insertAdjacentHTML('beforeend','<a class="btn ghost" target="_blank" rel="noopener" href="'+WA+'?text='+encodeURIComponent('Halo admin, saya ingin menanyakan pesanan '+ref)+'">Hubungi admin</a>');
-</script></body></html>
+</script><script src="site.js"></script></body></html>

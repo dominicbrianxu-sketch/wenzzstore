@@ -68,7 +68,9 @@ label[hidden]{display:none!important}
 </main>
 <div class="modal-backdrop" id="checkoutModal" hidden><div class="checkout-box" role="dialog" aria-modal="true" aria-labelledby="checkoutTitle"><button class="checkout-close" id="checkoutClose" aria-label="Tutup">×</button><h2 id="checkoutTitle">Checkout WENZZSTORE</h2><p id="checkoutProductLabel">Produk</p><form id="checkoutForm"><label>Jenis akses<select name="accessType" id="accessType" required><option value="">Pilih jenis akses</option><option value="Private">Private / akun pribadi</option><option value="Sharing">Sharing / berbagi akses</option></select></label><small id="accessHelp" class="checkout-help">Pilih jenis akses untuk paket yang kamu inginkan.</small><fieldset class="package-picker"><legend>Pilih paket yang ingin dibeli</legend><div id="packageOptions" class="package-options"></div></fieldset><label>Nama lengkap<input name="name" required maxlength="100" autocomplete="name"></label><div class="field"><span class="field-label">Kontak untuk pengiriman pesanan</span><div class="seg" role="radiogroup" aria-label="Pilih kontak"><label class="seg-opt"><input type="radio" name="contactType" value="whatsapp" checked><span>WhatsApp</span></label><label class="seg-opt"><input type="radio" name="contactType" value="telegram"><span>Telegram</span></label></div></div><label id="waField">Nomor WhatsApp<input name="phone" required inputmode="tel" maxlength="20" autocomplete="tel" placeholder="08xxxxxxxxxx"></label><label id="tgField" hidden>Username Telegram<input name="telegram" maxlength="40" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="@username"></label><label>Email<input name="email" type="email" required maxlength="150" autocomplete="email"></label><div class="field"><span class="field-label" id="qtyLabel">Jumlah</span><div class="stepper"><button type="button" id="qtyMinus" aria-label="Kurangi">−</button><input name="qty" id="qtyInput" type="number" min="1" max="10" value="1" required inputmode="numeric" aria-labelledby="qtyLabel"><button type="button" id="qtyPlus" aria-label="Tambah">+</button></div><div class="day-chips" id="dayChips" hidden></div><small class="checkout-help" id="qtyHint"></small></div><div class="checkout-total"><span class="breakdown" id="checkoutBreakdown"></span><span>Total bayar: <strong id="checkoutTotal">Pilih paket</strong></span></div><p class="checkout-help">Harga adalah harga final. Setelah menekan tombol, kamu langsung diarahkan ke halaman pembayaran iPaymu.</p><input type="text" name="website" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0"><button class="order" id="payButton" type="submit">Bayar Sekarang</button><p id="checkoutError" role="status" aria-live="polite"></p></form></div></div>
 <footer><div class="wrap"><div class="footgrid"><div class="foot"><h3>WENZ STORE</h3><p>Toko layanan akun premium digital dengan harga terjangkau dan pelayanan cepat.</p></div><div class="foot"><h4>Informasi</h4><div class="footlinks"><a href="#tentang">Tentang Kami</a><a href="terms.html">Syarat &amp; Ketentuan</a><a href="refund.html">Kebijakan Refund</a><a href="privacy.html">Kebijakan Privasi</a></div></div><div class="foot"><h4>Kontak</h4><div class="footlinks"><a href="https://wa.me/6281315509337" target="_blank" rel="noopener">WhatsApp: 081315509337</a><a href="https://t.me/progame88" target="_blank" rel="noopener">Telegram: @progame88</a><a href="mailto:Wendy00.wg64@gmail.com">Email: Wendy00.wg64@gmail.com</a><p>Alamat usaha: Jalan Iman Bonjol No. 23, Tanjung Balai.</p></div></div></div><div class="copyright">© 2026 Wenz Store. Semua hak dilindungi.</div></div></footer>
+<script src="site.js"></script>
 <script>
+(async()=>{
 const phone='6281315509337';
 const catalog={
  'Telegram Premium':{note:'Gift Premium resmi Telegram. Fitur Premium melekat pada akun penerima. Produk Gift hanya tersedia sebagai Private.',access:{Private:[['Telegram Premium Gift 3 bulan','3 bulan',259000],['Telegram Premium Gift 6 bulan','6 bulan',369000],['Telegram Premium Gift 12 bulan','12 bulan',599000]]}},
@@ -82,6 +84,27 @@ const catalog={
  'Canva Pro':{note:'Canva Pro personal. Opsi Sharing hanya berupa akses tim yang sah dan sesuai ketentuan paket Canva.',access:{Private:[['Canva Pro 1 bulan — Private','1 bulan',95000],['Canva Pro 3 bulan — Private','3 bulan',285000],['Canva Pro 6 bulan — Private','6 bulan',570000]],Sharing:[['Canva Pro 1 bulan — Sharing','1 bulan',25000]]}},
  'Disney+ Premium':{note:'Paket mengikuti wilayah, jumlah layar, dan stok supplier. Sharing hanya ditawarkan sesuai ketentuan paket. Paket Harian tersedia di akses Private (1–30 hari).',access:{Private:[['Disney+ Premium Harian — Private','harian',10000,{perDay:1}],['Disney+ Premium 1 bulan — Private','1 bulan',119000],['Disney+ Premium 2 bulan — Private','2 bulan',238000],['Disney+ Premium 6 bulan — Private','6 bulan',714000]],Sharing:[['Disney+ Premium 1 bulan — Sharing','1 bulan',35000]]}}
 };
+// --- Ambil katalog & nama web terbaru (diatur lewat bot Telegram). Jika gagal, pakai data bawaan di atas. ---
+const productGrid=document.querySelector('#produk .grid');productGrid.style.visibility='hidden';
+const store=await window.storeData;
+productGrid.style.visibility='';
+if(store){
+ Object.keys(catalog).forEach(k=>delete catalog[k]);
+ const grid=document.querySelector('#produk .grid'),cards={};
+ grid.querySelectorAll('article.product').forEach(c=>{cards[c.querySelector('[data-product]').dataset.product]=c;c.remove()});
+ store.products.forEach(p=>{
+  const access={};
+  p.packages.forEach(k=>(access[k.access]=access[k.access]||[]).push([k.label,k.duration,k.price,{noFee:k.noFee,perDay:k.perDay}]));
+  catalog[p.name]={note:p.note,access};
+  let card=p.base&&cards[p.base];
+  if(!card){card=document.createElement('article');card.className='product';card.innerHTML='<div class="picon" style="background:#EA580C"></div><h3></h3><p></p><div class="price-label"></div><div class="price"></div><small></small><a class="order" href="#">Beli Sekarang</a>';card.querySelector('.picon').textContent=[...p.name][0].toUpperCase()}
+  card.querySelector('h3').textContent=p.name;
+  if(p.desc)card.querySelector('p').textContent=p.desc;
+  card.querySelector('a.order').dataset.product=p.name;
+  grid.append(card);
+ });
+}
+const siteName=store&&store.siteName!=='WENZZSTORE'?store.siteName:'Wenz Store';
 // --- Biaya layanan 0,5% (harga dasar <=100.000) / 0,7% (>100.000), kecuali paket noFee (X Premium). Harus sama dengan create-order.js ---
 const FEE_LOW_PERMILLE=5,FEE_HIGH_PERMILLE=7,FEE_THRESHOLD=100000,MAX_DAYS=30,MAX_QTY=10;
 const withFee=x=>{const o=x[3]||{};return [x[0],x[1],o.noFee?x[2]:Math.round(x[2]*(1000+(x[2]>FEE_THRESHOLD?FEE_HIGH_PERMILLE:FEE_LOW_PERMILLE))/1000),o]};
@@ -102,7 +125,7 @@ document.querySelectorAll('article.product').forEach(card=>{
  price.textContent=(multi||all.length>1?'Mulai ':'')+rupiahFmt(Math.min(...prices));
  if(small)small.textContent=multi?'Harga final ditampilkan setelah jenis akses dipilih.':'Harga final ditampilkan setelah paket dipilih.';
 });
-function waLink(product){const msg=product?`Halo Admin Wenz Store, saya ingin bertanya tentang ${product}.`:'Halo Admin Wenz Store, saya ingin bertanya tentang produk dan paket yang tersedia.';return `https://wa.me/${phone}?text=${encodeURIComponent(msg)}`}
+function waLink(product){const msg=product?`Halo Admin ${siteName}, saya ingin bertanya tentang ${product}.`:`Halo Admin ${siteName}, saya ingin bertanya tentang produk dan paket yang tersedia.`;return `https://wa.me/${phone}?text=${encodeURIComponent(msg)}`}
 document.getElementById('waContact').href=waLink();
 const modal=document.getElementById('checkoutModal'),form=document.getElementById('checkoutForm'),qtyInput=form.elements.qty,errorBox=document.getElementById('checkoutError'),accessSelect=form.elements.accessType,packageOptions=document.getElementById('packageOptions');let selectedProduct='',selectedPackage=null;
 function money(n){return new Intl.NumberFormat('id-ID',{style:'currency',currency:'IDR',maximumFractionDigits:0}).format(n)}
@@ -133,6 +156,7 @@ catch(err){errorBox.textContent=err.message||'Terjadi kesalahan. Coba lagi atau 
 window.addEventListener('pageshow',()=>{const b=document.getElementById('payButton');b.disabled=false;b.textContent='Bayar Sekarang'});
 const menu=document.getElementById('menu');document.getElementById('menuBtn').addEventListener('click',()=>menu.classList.toggle('open'));menu.querySelectorAll('a').forEach(a=>a.addEventListener('click',()=>menu.classList.remove('open')));
 const themeBtn=document.getElementById('themeBtn');themeBtn.addEventListener('click',()=>{document.body.classList.toggle('dark');localStorage.setItem('wenz-theme',document.body.classList.contains('dark')?'dark':'light')});if(localStorage.getItem('wenz-theme')==='dark')document.body.classList.add('dark');
+})();
 </script>
 </body></html>
 
