@@ -1,5 +1,5 @@
 // Bot Telegram pengatur website (webhook). Hanya melayani ID di TELEGRAM_ADMIN_ID.
-// Tanpa "sesi": pertanyaan bot memakai ForceReply, konteksnya ada di baris [#...] pada pesan yang dibalas.
+// Menu memakai keyboard bawah. Isi tombol & pertanyaan yang sedang berjalan disimpan di KV (key "tg:<chat>").
 import { botConfig } from '../_lib/config.js';
 import { invoiceView } from '../_lib/notify.js';
 import { loadStore, saveStore } from '../_lib/catalog.js';
@@ -74,7 +74,7 @@ function packageMenu(p, k) {
     ]
   };
 }
-const ask = (question, ctx) => ({ text: `${question}\n\n(Balas pesan ini. Ketik /menu untuk batal.)\n[#${ctx}]`, force: true });
+const ask = (question, ctx) => ({ text: `${question}\n\n(Ketik jawabannya lalu kirim.)`, ask: ctx, keyboard: [[btn('❌ Batal', 'm')]] });
 
 const find = (store, pid, kid) => {
   const p = store.products.find(x => x.id === pid);
@@ -91,7 +91,7 @@ function parseWib(s) {
   return new Date(local.getTime() - 7 * 3600000).toISOString();
 }
 const askTime = orderId => ask('Kirim waktu baru untuk invoice ini (WIB).\nFormat: 24-12-2026 14:30', `it:${orderId}`);
-const invoiceMessage = order => { const v = invoiceView(order); return { text: v.text, html: true, keyboard: v.reply_markup.inline_keyboard }; };
+const invoiceMessage = order => { const v = invoiceView(order); return { text: v.text, html: true, inline: true, keyboard: v.reply_markup.inline_keyboard }; };
 
 // Tombol ditekan
 async function onButton(env, data) {
@@ -205,10 +205,36 @@ async function tg(env, method, body) {
   });
   if (!res.ok) console.error('telegram', method, res.status, await res.text());
 }
-const send = (env, chatId, view) => tg(env, 'sendMessage', {
-  chat_id: chatId, text: view.text, ...(view.html ? { parse_mode: 'HTML' } : {}),
-  reply_markup: view.force ? { force_reply: true } : { inline_keyboard: view.keyboard || [] }
-});
+// Cadangan di memori, karena KV bisa terlambat terbaca beberapa detik.
+const recent = new Map();
+async function loadState(env, chatId) {
+  let saved = null;
+  try { saved = JSON.parse(await env.ORDERS.get(`tg:${chatId}`)); } catch { /* kosong */ }
+  const local = recent.get(chatId);
+  return (local && (!saved || local.at >= saved.at) ? local : saved) || { map: {}, ask: null };
+}
+async function saveState(env, chatId, state) {
+  recent.set(chatId, state);
+  try { await env.ORDERS.put(`tg:${chatId}`, JSON.stringify(state), { expirationTtl: 2592000 }); } catch (e) { console.error('state', e); }
+}
+
+async function send(env, chatId, view) {
+  const body = { chat_id: chatId, text: view.text, ...(view.html ? { parse_mode: 'HTML' } : {}) };
+  if (view.inline) {
+    body.reply_markup = { inline_keyboard: view.keyboard }; // invoice: tombol menempel di pesan
+  } else if (view.keyboard) {
+    const map = {};
+    const keyboard = view.keyboard.map(row => row.map(b => {
+      let label = b.text;
+      for (let i = 2; label in map; i++) label = `${b.text} (${i})`;
+      map[label] = b.callback_data;
+      return { text: label };
+    }));
+    body.reply_markup = { keyboard, resize_keyboard: true, is_persistent: true };
+    await saveState(env, chatId, { map, ask: view.ask || null, at: Date.now() });
+  }
+  await tg(env, 'sendMessage', body);
+}
 
 export async function onRequestPost({ request, env }) {
   if (!env.ORDERS) return new Response('Not configured', { status: 503 });
@@ -226,13 +252,21 @@ export async function onRequestPost({ request, env }) {
     const admins = botConfig(env).owner.split(',').map(s => s.trim()).filter(Boolean);
     if (!admins.includes(String(from.id))) {
       await send(env, chatId, { text: `Akses ditolak. ID Telegram kamu: ${from.id}` });
-    } else if (cb) {
-      await send(env, chatId, await onButton(env, cb.data));
     } else {
-      const text = (msg.text || '').trim();
-      const ctx = msg.reply_to_message?.from?.is_bot && msg.reply_to_message.text?.match(/\[#([\w:]+)\]$/)?.[1];
-      const view = ctx && text && !text.startsWith('/') ? await onAnswer(env, ctx, text) : mainMenu(await loadStore(env));
+      let view;
+      if (cb) {
+        view = await onButton(env, cb.data);
+      } else {
+        const text = (msg.text || '').trim();
+        const state = await loadState(env, chatId);
+        if (text.startsWith('/')) view = mainMenu(await loadStore(env));
+        else if (Object.hasOwn(state.map, text)) view = await onButton(env, state.map[text]);
+        else if (state.ask && text) view = await onAnswer(env, state.ask, text);
+        else view = mainMenu(await loadStore(env));
+      }
       await send(env, chatId, view);
+      // Setelah invoice, kembalikan keyboard menu (sekaligus mengakhiri pertanyaan yang berjalan).
+      if (view.inline) await send(env, chatId, mainMenu(await loadStore(env)));
     }
   } catch (e) {
     console.error('telegram bot error', e);
