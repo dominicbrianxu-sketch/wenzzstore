@@ -11,73 +11,8 @@ const finalPrice = p => (p.noFee ? p.price : Math.round(p.price * (1000 + (p.pri
 const MAX_DAYS = 30;     // batas lama sewa paket harian
 const MAX_QTY = 10;      // batas jumlah untuk paket biasa
 
-const CATALOG = {
-  'Telegram Premium': {
-    Private: [
-      { label: 'Telegram Premium Gift 3 bulan', duration: '3 bulan', price: 259000 },
-      { label: 'Telegram Premium Gift 6 bulan', duration: '6 bulan', price: 369000 },
-      { label: 'Telegram Premium Gift 12 bulan', duration: '12 bulan', price: 599000 }
-    ]
-  },
-  'Netflix Premium': {
-    Private: [
-      { label: 'Netflix Standard 1 bulan — Private', duration: '1 bulan', price: 120000 },
-      { label: 'Netflix Standard 2 bulan — Private', duration: '2 bulan', price: 240000 },
-      { label: 'Netflix Standard 6 bulan — Private', duration: '6 bulan', price: 720000 }
-    ],
-    Sharing: [{ label: 'Netflix 1 bulan — Sharing', duration: '1 bulan', price: 35000 }]
-  },
-  'Spotify Premium': {
-    Private: [{ label: 'Spotify Premium Standard 1 bulan', duration: '1 bulan', price: 60000 }]
-  },
-  'ChatGPT Premium': {
-    Private: [
-      { label: 'ChatGPT Plus 1 bulan', duration: '1 bulan', price: 375000 },
-      { label: 'ChatGPT Plus 2 bulan', duration: '2 bulan', price: 700000 },
-      { label: 'ChatGPT Plus 3 bulan', duration: '3 bulan', price: 1000000 }
-    ]
-  },
-  'X Premium': {
-    Private: [
-      { label: 'X Premium 1 bulan', duration: '1 bulan', price: 80475, noFee: true },
-      { label: 'X Premium 2 bulan', duration: '2 bulan', price: 151050, noFee: true },
-      { label: 'X Premium 3 bulan', duration: '3 bulan', price: 201400, noFee: true }
-    ]
-  },
-  'VIU Premium': {
-    Private: [{ label: 'VIU Premium 1 bulan — Private', duration: '1 bulan', price: 35000 }],
-    Sharing: [{ label: 'VIU Premium 1 bulan — Sharing', duration: '1 bulan', price: 18000 }]
-  },
-  'YouTube Premium': {
-    Private: [
-      { label: 'YouTube Premium Harian', duration: 'harian', price: 5000, perDay: true },
-      { label: 'YouTube Premium 1 bulan', duration: '1 bulan', price: 100000 },
-      { label: 'YouTube Premium 3 bulan', duration: '3 bulan', price: 375032 },
-      { label: 'YouTube Premium 6 bulan', duration: '6 bulan', price: 600000 }
-    ]
-  },
-  'iQIYI Premium': {
-    Private: [{ label: 'iQIYI Standard VIP 1 bulan — Private', duration: '1 bulan', price: 50000 }],
-    Sharing: [{ label: 'iQIYI Standard VIP 1 bulan — Sharing', duration: '1 bulan', price: 20000 }]
-  },
-  'Canva Pro': {
-    Private: [
-      { label: 'Canva Pro 1 bulan — Private', duration: '1 bulan', price: 95000 },
-      { label: 'Canva Pro 3 bulan — Private', duration: '3 bulan', price: 285000 },
-      { label: 'Canva Pro 6 bulan — Private', duration: '6 bulan', price: 570000 }
-    ],
-    Sharing: [{ label: 'Canva Pro 1 bulan — Sharing', duration: '1 bulan', price: 25000 }]
-  },
-  'Disney+ Premium': {
-    Private: [
-      { label: 'Disney+ Premium Harian — Private', duration: 'harian', price: 10000, perDay: true },
-      { label: 'Disney+ Premium 1 bulan — Private', duration: '1 bulan', price: 119000 },
-      { label: 'Disney+ Premium 2 bulan — Private', duration: '2 bulan', price: 238000 },
-      { label: 'Disney+ Premium 6 bulan — Private', duration: '6 bulan', price: 714000 }
-    ],
-    Sharing: [{ label: 'Disney+ Premium 1 bulan — Sharing', duration: '1 bulan', price: 35000 }]
-  }
-};
+import { notifyAdmin } from '../_lib/notify.js';
+import { loadStore } from '../_lib/catalog.js';
 const ACCESS_TYPES = ['Private', 'Sharing'];
 const ORDER_TTL = 60 * 60 * 24 * 30;
 const RATE_LIMIT_MAX = 8;       // maks. pesanan per IP
@@ -135,7 +70,7 @@ export async function onRequestGet({ env }) {
   });
 }
 
-export async function onRequestPost({ request, env }) {
+export async function onRequestPost({ request, env, waitUntil }) {
   let order = null;
   try {
     if (!env.ORDERS) return json({ error: 'Server belum siap (KV ORDERS belum dikonfigurasi). Hubungi admin.' }, 503);
@@ -162,7 +97,9 @@ export async function onRequestPost({ request, env }) {
     const telegram = String(input.telegram || '').trim().replace(/^@+/, '').replace(/^(https?:\/\/)?t\.me\//i, '');
     const email = String(input.email || '').trim().toLowerCase();
 
-    const selected = CATALOG[product]?.[accessType]?.find(p => p.label === packageLabel && p.duration === duration);
+    const store = await loadStore(env);
+    const selected = store.products.find(p => !p.hidden && p.name === product)
+      ?.packages.find(p => p.access === accessType && p.label === packageLabel && p.duration === duration);
     if (!selected) return json({ error: 'Paket tidak tersedia. Muat ulang halaman lalu pilih paket kembali.' }, 400);
     const unitPrice = finalPrice(selected);
     if (input.packagePrice !== undefined && Number(input.packagePrice) !== unitPrice) {
@@ -187,7 +124,7 @@ export async function onRequestPost({ request, env }) {
     const orderId = newOrderId();
     const origin = new URL(request.url).origin;
     order = {
-      orderId, product, packageLabel, duration, accessTypeRequested: accessType, qty,
+      orderId, siteName: store.siteName, product, packageLabel, duration, accessTypeRequested: accessType, qty,
       unitPrice, basePrice: selected.price, perDay: !!selected.perDay,
       total, name, contactType,
       phone: contactType === 'whatsapp' ? phone : '',
@@ -197,9 +134,11 @@ export async function onRequestPost({ request, env }) {
     };
     // Simpan dulu agar callback yang datang cepat tetap menemukan pesanan.
     await saveOrder(env, order);
+    const notice = notifyAdmin(env, { ...order });
+    if (waitUntil) waitUntil(notice); else await notice;
 
     const body = {
-      product: [`WENZZSTORE - ${product} - ${packageLabel}${selected.perDay ? ` (${qty} hari)` : ''}`],
+      product: [`${store.siteName} - ${product} - ${packageLabel}${selected.perDay ? ` (${qty} hari)` : ''}`],
       qty: [String(qty)],
       price: [String(unitPrice)],
       description: [`Pesanan ${orderId}`],
