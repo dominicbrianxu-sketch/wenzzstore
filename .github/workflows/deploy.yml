@@ -28,44 +28,14 @@ jobs:
         with:
           node-version: 22
 
-      - name: Verify deployment ZIP exists
+      - name: Siapkan file website (langsung dari root repository)
         shell: bash
         run: |
           set -euo pipefail
 
-          test -f WENZZSTORE-WEBSITE-DEPLOY.zip || {
-            echo "ERROR: WENZZSTORE-WEBSITE-DEPLOY.zip tidak ditemukan di root repository."
-            exit 1
-          }
-
-      - name: Extract website and Pages Functions
-        shell: bash
-        run: |
-          set -euo pipefail
-
-          rm -rf package dist functions
-          mkdir -p package dist
-
-          unzip -q WENZZSTORE-WEBSITE-DEPLOY.zip -d package
-
-          # Salin seluruh file website ke folder dist.
-          cp -a package/. dist/
-
-          # Pastikan folder Functions tersedia.
-          test -d package/functions || {
-            echo "ERROR: Folder functions/ tidak ditemukan pada ZIP."
-            find package -maxdepth 4 -type f -print
-            exit 1
-          }
-
-          # Pages Functions harus berada di root proyek.
-          cp -a package/functions ./functions
-
-          # Jangan masukkan Functions sebagai aset statis.
-          rm -rf dist/functions
-
-          # Hapus konfigurasi Wrangler placeholder.
-          rm -f wrangler.toml dist/wrangler.toml
+          mkdir -p dist
+          # Hanya file website yang dipublikasikan.
+          cp index.html admin.html payment-status.html terms.html privacy.html refund.html site.js dist/
 
       - name: Verify Pages files and Functions structure
         shell: bash
@@ -85,6 +55,11 @@ jobs:
           test -f functions/api/admin/orders.js
           test -f functions/api/admin/confirm.js
           test -f functions/api/ipaymu/callback.js
+          test -f functions/api/catalog.js
+          test -f functions/api/telegram.js
+          test -f functions/_lib/catalog.js
+          test -f functions/_lib/notify.js
+          test -f functions/_lib/config.js
 
           echo "=================================="
           echo "WEBSITE FILES:"
@@ -117,6 +92,8 @@ jobs:
             echo "ERROR: GitHub Secret CLOUDFLARE_ACCOUNT_ID belum tersedia."
             exit 1
           }
+
+          rm -f wrangler.toml
 
           npx --yes wrangler@4 pages deploy dist \
             --project-name=wenzzstoree \
