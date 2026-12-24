@@ -1,3 +1,4 @@
+import { notifyAdmin } from '../../_lib/notify.js';
 // Callback iPaymu -> menandai pesanan PAID hanya jika signature valid DAN nominal cocok.
 // Signature: HMAC-SHA256(JSON key terurut A-Z, kunci = VA merchant) vs header X-Signature.
 // Urutan key & escape "/" dicoba beberapa variasi karena contoh resmi iPaymu berbeda-beda
@@ -53,7 +54,7 @@ const TTL = 60 * 60 * 24 * 30;
 
 export async function onRequestGet() { return text('iPaymu callback endpoint aktif (gunakan POST).', 200); }
 
-export async function onRequestPost({ request, env }) {
+export async function onRequestPost({ request, env, waitUntil }) {
   if (!env.IPAYMU_VA || !env.ORDERS) return text('Not configured', 503);
   try {
     const raw = await request.text();
@@ -101,6 +102,10 @@ export async function onRequestPost({ request, env }) {
     }
     order.lastCallbackAt = new Date().toISOString();
     await env.ORDERS.put(ref, JSON.stringify(order), { expirationTtl: TTL });
+    if (order.status === 'PAID') {
+      const notice = notifyAdmin(env, order, true);
+      if (waitUntil) waitUntil(notice); else await notice;
+    }
     return text('OK', 200);
   } catch (error) {
     console.error('ipaymu callback error', error);
